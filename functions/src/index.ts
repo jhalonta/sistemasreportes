@@ -10,9 +10,28 @@ setGlobalOptions({
 });
 
 /**
+ * Verifica que quien llama a la funcion este autenticado y tenga rol admin.
+ * @param {string | undefined} uid UID del usuario autenticado.
+ */
+async function assertAdmin(uid: string | undefined): Promise<void> {
+  if (!uid) {
+    throw new HttpsError("unauthenticated", "Debe iniciar sesion.");
+  }
+
+  const callerDoc = await admin.firestore().collection("users").doc(uid).get();
+  if (!callerDoc.exists || callerDoc.data()?.role !== "admin") {
+    throw new HttpsError(
+      "permission-denied",
+      "Solo un administrador puede gestionar usuarios."
+    );
+  }
+}
+
+/**
  * Crear usuario en Auth y Firestore
  */
-export const createUserAuth = onCall(async (request) => {
+export const createUserAuth = onCall({cors: true}, async (request) => {
+  await assertAdmin(request.auth?.uid);
   const {email, password, role, extraData} = request.data;
 
   try {
@@ -56,7 +75,8 @@ export const createUserAuth = onCall(async (request) => {
 /**
  * Actualizar usuario
  */
-export const updateUserAuth = onCall(async (request) => {
+export const updateUserAuth = onCall({cors: true}, async (request) => {
+  await assertAdmin(request.auth?.uid);
   const {uid, data} = request.data;
 
   try {
@@ -98,7 +118,8 @@ export const updateUserAuth = onCall(async (request) => {
 /**
  * Eliminar usuario
  */
-export const deleteUserAuth = onCall(async (request) => {
+export const deleteUserAuth = onCall({cors: true}, async (request) => {
+  await assertAdmin(request.auth?.uid);
   const {uid} = request.data;
 
   try {

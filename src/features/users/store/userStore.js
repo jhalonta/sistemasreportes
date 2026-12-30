@@ -33,6 +33,35 @@ export const useUserStore = defineStore('userStore', () => {
     }
   };
 
+  const updateUser = async (uid, data) => {
+    loading.value = true;
+    error.value = null;
+    try {
+      await userService.updateUser(uid, data);
+      await fetchUsers();
+      return { success: true };
+    } catch (err) {
+      error.value = err.message;
+      throw err;
+    } finally {
+      loading.value = false;
+    }
+  };
+
+  const sendPasswordReset = async (email) => {
+    loading.value = true;
+    error.value = null;
+    try {
+      await userService.sendPasswordReset(email);
+      return { success: true };
+    } catch (err) {
+      error.value = err.message;
+      throw err;
+    } finally {
+      loading.value = false;
+    }
+  };
+
   const toggleUserStatus = async (uid, currentStatus) => {
     loading.value = true;
     try {
@@ -65,6 +94,8 @@ export const useUserStore = defineStore('userStore', () => {
     error,
     fetchUsers,
     createUserAccount,
+    updateUser,
+    sendPasswordReset,
     toggleUserStatus,
     deleteUser
   };

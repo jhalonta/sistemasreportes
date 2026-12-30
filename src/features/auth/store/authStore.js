@@ -11,14 +11,24 @@ export const useAuthStore = defineStore('auth', () => {
   
   // Initialize auth state listener
   authService.onAuthStateChanged(async (currentUser) => {
-    user.value = currentUser;
     if (currentUser) {
       try {
-        userProfile.value = await userService.getUserProfile(currentUser.uid);
+        const profile = await userService.getUserProfile(currentUser.uid);
+        if (!profile || profile.active === false) {
+          user.value = null;
+          userProfile.value = null;
+          error.value = 'Tu cuenta ha sido deshabilitada o no tiene acceso activo.';
+          await authService.logout();
+        } else {
+          user.value = currentUser;
+          userProfile.value = profile;
+        }
       } catch (err) {
         console.error('Error fetching user profile:', err);
+        user.value = currentUser;
       }
     } else {
+      user.value = null;
       userProfile.value = null;
     }
     loading.value = false;
@@ -28,11 +38,22 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true;
     error.value = null;
     try {
-      await authService.login(email, password);
+      const credential = await authService.login(email, password);
+      const profile = await userService.getUserProfile(credential.user.uid);
+      if (!profile || profile.active === false) {
+        await authService.logout();
+        const accessErr = new Error('Tu cuenta está deshabilitada o sin acceso activo.');
+        accessErr.code = 'auth/account-disabled';
+        throw accessErr;
+      }
+      user.value = credential.user;
+      userProfile.value = profile;
     } catch (err) {
       console.error('Error logging in:', err);
       // User friendly error messages
-      if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
+      if (err.code === 'auth/account-disabled') {
+        error.value = err.message;
+      } else if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') {
         error.value = 'Correo electrónico o contraseña incorrectos.';
       } else {
         error.value = 'Ocurrió un error al intentar iniciar sesión. Por favor, intente de nuevo.';

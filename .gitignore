@@ -46,6 +46,6 @@ backend/*.pyc
 # Secrets
 backend/serviceAccountKey.json
 .env
+.env.*
 push_output.txt
-sistemasreportes-firebase-adminsdk-fbsvc-bbbb7a12c2.json
-sistemasreportes-firebase-adminsdk-fbsvc-b9f00c7324.json
+*firebase-adminsdk*.json

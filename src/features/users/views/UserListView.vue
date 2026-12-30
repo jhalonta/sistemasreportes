@@ -22,7 +22,8 @@ import {
   Power,
   AlertTriangle,
   Pencil,
-  KeyRound
+  KeyRound,
+  Trash2
 } from 'lucide-vue-next';
 import {
   Dialog,
@@ -132,6 +133,15 @@ const confirmDeleteAction = async () => {
     userToDelete.value = null;
   } catch (err) {
     toast.error(err.message || 'Error al eliminar acceso');
+  }
+};
+
+const handleSendPasswordReset = async (user) => {
+  try {
+    await userStore.sendPasswordReset(user.email);
+    toast.success(`Correo de restablecimiento enviado a ${user.email}`);
+  } catch (err) {
+    toast.error(err.message || 'Error al enviar correo de restablecimiento');
   }
 };
 
@@ -288,6 +298,10 @@ const handleSaveAccount = async (payload) => {
                     <DropdownMenuItem @click="handleEditUser(user)" class="cursor-pointer">
                       <KeyRound class="mr-2 h-4 w-4 text-amber-500" />
                       <span>Actualizar Contraseña</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem @click="handleSendPasswordReset(user)" class="cursor-pointer">
+                      <Mail class="mr-2 h-4 w-4 text-blue-500" />
+                      <span>Enviar Restablecimiento</span>
                     </DropdownMenuItem>
                     <DropdownMenuItem @click="handleToggleStatus(user)" class="cursor-pointer">
                       <Power class="mr-2 h-4 w-4" :class="user.active !== false ? 'text-rose-500' : 'text-emerald-500'" />

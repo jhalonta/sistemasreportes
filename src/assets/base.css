@@ -43,6 +43,22 @@
   --sidebar-accent-foreground: oklch(0.22 0.04 155);
   --sidebar-border: oklch(0.82 0.025 155);
   --sidebar-ring: oklch(0.52 0.18 155);
+
+  /* ── Light GALCAS & Legacy Compatibility Tokens ── */
+  --glass-bg: rgba(246, 252, 248, 0.94);
+  --glass-border: rgba(34, 100, 60, 0.12);
+  --glass-shadow: 0 8px 32px rgba(15, 23, 42, 0.12);
+  --bg-main: var(--background);
+  --bg-card: var(--card);
+  --bg-input: var(--card);
+  --border-2: var(--border);
+  --text-main: var(--foreground);
+  --text-sub: var(--muted-foreground);
+  --text-muted: var(--muted-foreground);
+  --nav-active-bg: var(--accent);
+  --danger: var(--destructive);
+  --danger-bg: color-mix(in oklch, var(--destructive) 14%, transparent);
+  --danger-fg: var(--destructive);
 }
 
 .dark,
@@ -93,6 +109,17 @@
   --card-gradient-2: linear-gradient(135deg, rgba(74, 222, 128, .18), rgba(5, 150, 105, .14));
   --card-gradient-3: linear-gradient(135deg, rgba(239, 68, 68, .18), rgba(220, 38, 38, .14));
   --card-gradient-4: linear-gradient(135deg, rgba(245, 158, 11, .18), rgba(217, 119, 6, .14));
+  --bg-main: var(--background);
+  --bg-card: var(--card);
+  --bg-input: var(--muted);
+  --border-2: var(--border);
+  --text-main: var(--foreground);
+  --text-sub: var(--muted-foreground);
+  --text-muted: var(--muted-foreground);
+  --nav-active-bg: var(--accent);
+  --danger: var(--destructive);
+  --danger-bg: color-mix(in oklch, var(--destructive) 20%, transparent);
+  --danger-fg: var(--destructive-foreground);
 }
 
 @theme inline {

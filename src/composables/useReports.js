@@ -618,29 +618,37 @@ export function useReports() {
             }
 
             try {
-                showNotification('Generando Excel con Python...', 'info');
+                showNotification('Generando Excel diario...', 'info');
+                const rows = generateDailyReport(selectedDate);
+                const data = rows.map(row => ({
+                    "ITEM": row.item,
+                    "NOMBRES Y APELLIDOS": row.name,
+                    "DNI": row.dni || '',
+                    "CARGO": row.role || '',
+                    "INGRESO": row.checkIn || '',
+                    "SALIDA": row.checkOut || '',
+                    "ACTIVIDAD / PRODUCCIÓN": row.activity || ''
+                }));
 
-                const response = await fetch(`http://localhost:8000/api/export/excel?date=${selectedDate}`);
+                const ws = utils.json_to_sheet(data);
+                const wb = utils.book_new();
+                utils.book_append_sheet(wb, ws, "Reporte Diario");
+                ws['!cols'] = [
+                    { wch: 6 },
+                    { wch: 32 },
+                    { wch: 12 },
+                    { wch: 22 },
+                    { wch: 12 },
+                    { wch: 12 },
+                    { wch: 45 }
+                ];
 
-                if (!response.ok) {
-                    throw new Error('Error en el servidor Python');
-                }
-
-                const blob = await response.blob();
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `Reporte_Diario_${selectedDate}.xlsx`;
-                document.body.appendChild(a);
-                a.click();
-                window.URL.revokeObjectURL(url);
-                document.body.removeChild(a);
-
-                showNotification('Reporte descargado exitosamente', 'success');
+                writeFile(wb, `Reporte_Diario_${selectedDate}.xlsx`);
+                showNotification('Reporte diario descargado exitosamente', 'success');
                 return;
             } catch (e) {
-                console.error("Error Python:", e);
-                showNotification('Error al conectar con Python. Verifique que el backend esté corriendo.', 'error');
+                console.error("Error generando Excel diario:", e);
+                showNotification('Error al generar el reporte diario', 'error');
                 return;
             }
         }
@@ -648,7 +656,7 @@ export function useReports() {
         if (!selectedDate) return;
 
         try {
-            showNotification('Generando Excel (JS)...', 'info');
+            showNotification('Generando Excel...', 'info');
             let data = [];
             let fileName = `Reporte_${type}_${selectedDate}.xlsx`;
 
@@ -662,8 +670,10 @@ export function useReports() {
                 startDate = range.start;
                 endDate = range.end;
             }
+            endDate.setHours(23, 59, 59, 999);
 
             const rangeActivities = activityStore.activities.filter(a => {
+                if (!a.timestamp) return false;
                 const aDate = new Date(a.timestamp);
                 return aDate >= startDate && aDate <= endDate;
             });
