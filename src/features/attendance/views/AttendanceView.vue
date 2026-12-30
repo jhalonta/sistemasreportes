@@ -3,8 +3,9 @@ import { onMounted, onUnmounted, computed, ref, watch } from 'vue';
 import {
   ClipboardCheck, Printer, UserCheck, CircleCheck, CircleX,
   Clock, AlertTriangle, Search, HelpCircle, Stethoscope, CalendarIcon,
-  MoreHorizontal, UserMinus, Sun, Scale
+  MoreHorizontal, UserMinus, Sun, Scale, Link2
 } from 'lucide-vue-next';
+import { toast } from 'vue-sonner';
 import { DateFormatter, getLocalTimeZone, parseDate, today } from '@internationalized/date';
 import { useAttendanceStore } from '../store/attendanceStore';
 import { usePersonalStore } from '../../personal/store/personalStore';
@@ -286,6 +287,34 @@ const printReport = async () => {
   await attendanceStore.fetchMonthlyAttendance(ym);
   downloadMonthlyAttendancePdf(ym);
 };
+
+const copyAttendanceLink = async () => {
+  const profile = authStore.userProfile;
+  const sedeId = profile?.role === 'sede'
+    ? profile.locationId
+    : (selectedLocationId.value !== 'all' ? selectedLocationId.value : '');
+
+  const url = sedeId
+    ? `${window.location.origin}/marcar/${sedeId}`
+    : `${window.location.origin}/marcar`;
+
+  const sedeName = sedeId
+    ? locationStore.locations.find(l => l.id === sedeId)?.nombre
+    : null;
+
+  try {
+    await navigator.clipboard.writeText(url);
+    if (sedeName) {
+      toast.success(`Link exclusivo de marcación copiado (${sedeName})`);
+    } else if (sedeId) {
+      toast.success('Link exclusivo de marcación de tu sede copiado');
+    } else {
+      toast.success('Link general copiado. Selecciona una sede en el filtro para copiar su link exclusivo.');
+    }
+  } catch {
+    toast.info(`Link de marcación: ${url}`);
+  }
+};
 </script>
 
 <template>
@@ -310,6 +339,15 @@ const printReport = async () => {
               </Button>
             </TooltipTrigger>
             <TooltipContent>Marcar todos como presentes</TooltipContent>
+          </Tooltip>
+
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <Button size="sm" variant="outline" @click="copyAttendanceLink" class="h-8 text-xs gap-1.5 font-bold px-3">
+                <Link2 :size="14" /> Link Marcación
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Copiar link de marcación de la sede</TooltipContent>
           </Tooltip>
 
           <Tooltip>

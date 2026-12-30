@@ -10,8 +10,10 @@ import {
   User, 
   Tag, 
   AlertTriangle,
-  MoreHorizontal
+  MoreHorizontal,
+  Link2
 } from 'lucide-vue-next';
+import { toast } from 'vue-sonner';
 import { useLocationStore } from '../store/locationStore';
 import LocationModal from '../components/LocationModal.vue';
 import {
@@ -124,6 +126,16 @@ const handleDelete = async () => {
   if (locationToDelete.value) {
     await locationStore.deleteLocation(locationToDelete.value.id);
     locationToDelete.value = null;
+  }
+};
+
+const copyCheckInLink = async (loc) => {
+  const url = `${window.location.origin}/marcar/${loc.id}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success(`Link de marcación copiado para ${loc.nombre}`);
+  } catch {
+    toast.info(`Link de marcación: ${url}`);
   }
 };
 </script>
@@ -243,26 +255,41 @@ const handleDelete = async () => {
                   </Badge>
                 </TableCell>
                 <TableCell class="text-right pr-4 py-3">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger as-child>
-                      <Button variant="ghost" size="icon" class="h-8 w-8 text-muted-foreground hover:text-primary transition-colors">
-                        <MoreHorizontal :size="16" />
-                        <span class="sr-only">Abrir menú</span>
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" class="w-[160px]">
-                      <DropdownMenuLabel class="text-[10px] uppercase font-bold tracking-widest text-muted-foreground">Acciones</DropdownMenuLabel>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem @click="openModal(loc)" class="cursor-pointer">
-                        <Pencil class="mr-2 h-4 w-4 text-blue-500" />
-                        <span>Editar Sede</span>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem @click="confirmDelete(loc)" class="cursor-pointer text-rose-600 focus:text-rose-600 font-medium">
-                        <Trash2 class="mr-2 h-4 w-4" />
-                        <span>Eliminar Registro</span>
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <div class="flex items-center justify-end gap-1">
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <Button variant="ghost" size="icon" @click="copyCheckInLink(loc)" class="h-8 w-8 text-muted-foreground hover:text-primary transition-colors">
+                          <Link2 :size="15" />
+                          <span class="sr-only">Copiar link de marcación</span>
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Copiar link de marcación de esta sede</TooltipContent>
+                    </Tooltip>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger as-child>
+                        <Button variant="ghost" size="icon" class="h-8 w-8 text-muted-foreground hover:text-primary transition-colors">
+                          <MoreHorizontal :size="16" />
+                          <span class="sr-only">Abrir menú</span>
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" class="w-[200px]">
+                        <DropdownMenuLabel class="text-[10px] uppercase font-bold tracking-widest text-muted-foreground">Acciones</DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem @click="copyCheckInLink(loc)" class="cursor-pointer">
+                          <Link2 class="mr-2 h-4 w-4 text-emerald-500" />
+                          <span>Copiar Link Marcación</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem @click="openModal(loc)" class="cursor-pointer">
+                          <Pencil class="mr-2 h-4 w-4 text-blue-500" />
+                          <span>Editar Sede</span>
+                        </DropdownMenuItem>
+                        <DropdownMenuItem @click="confirmDelete(loc)" class="cursor-pointer text-rose-600 focus:text-rose-600 font-medium">
+                          <Trash2 class="mr-2 h-4 w-4" />
+                          <span>Eliminar Registro</span>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </TableCell>
               </TableRow>
             </TableBody>

@@ -10,7 +10,7 @@ const routes = [
     meta: { public: true }
   },
   {
-    path: '/marcar',
+    path: '/marcar/:sedeId?',
     name: 'public-attendance',
     component: () => import('../features/attendance/views/PublicAttendanceView.vue'),
     meta: { public: true }

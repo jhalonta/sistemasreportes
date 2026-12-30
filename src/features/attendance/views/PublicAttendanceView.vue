@@ -1,5 +1,6 @@
 <script setup>
-import { ref, onMounted, onUnmounted, computed, nextTick } from 'vue';
+import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import logoFull from '@/assets/logo-andes-peru.png';
 import { usePersonalStore } from '../../personal/store/personalStore';
 import { useAttendanceStore } from '../store/attendanceStore';
@@ -11,15 +12,18 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'vue-sonner';
 import {
-  Fingerprint, Clock, CheckCircle2, ChevronRight, User, AlertCircle, RefreshCw, LogOut, LogIn, ArrowLeft, Camera, MapPin, Check
+  Fingerprint, Clock, CheckCircle2, ChevronRight, User, AlertCircle, RefreshCw, LogOut, LogIn, ArrowLeft, Camera, MapPin, Check, Building2
 } from 'lucide-vue-next';
 
+const route = useRoute();
 const personalStore = usePersonalStore();
 const attendanceStore = useAttendanceStore();
 const locationStore = useLocationStore();
 
 const step = ref(1); // 1: ID, 2: Actions, 3: Success
+const selectedSedeId = ref('');
 const selectedTechId = ref('');
+const locationsBlocked = ref(false);
 const dniInput = ref('');
 const dbError = ref('');
 const verifiedTech = ref(null);
@@ -57,8 +61,44 @@ const getLocalDateString = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+const lockedSedeParam = computed(() => {
+  const param = route.params.sedeId || route.query.sede || '';
+  return String(param).trim();
+});
+
+const isSedeLocked = computed(() => !!lockedSedeParam.value);
+
+const availableLocations = computed(() => {
+  return [...locationStore.locations]
+    .filter(loc => loc.estado !== 'inactiva')
+    .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
+});
+
+const resolvedLocation = computed(() => {
+  const target = isSedeLocked.value ? lockedSedeParam.value : selectedSedeId.value;
+  if (!target) return null;
+  const lower = target.toLowerCase();
+  return locationStore.locations.find(
+    loc => loc.id === target || (loc.codigo && loc.codigo.toLowerCase() === lower)
+  ) || null;
+});
+
+const effectiveLocationId = computed(() => {
+  if (isSedeLocked.value) {
+    return resolvedLocation.value?.id || lockedSedeParam.value;
+  }
+  return selectedSedeId.value;
+});
+
 const activeTechnicians = computed(() => {
-  return personalStore.technicians.filter(t => t.active);
+  if (!effectiveLocationId.value) return [];
+  return personalStore.technicians
+    .filter(t => t.active && t.locationId === effectiveLocationId.value)
+    .sort((a, b) => (a.fullName || '').localeCompare(b.fullName || ''));
+});
+
+watch(selectedSedeId, () => {
+  selectedTechId.value = '';
 });
 
 const isCheckoutDisabled = computed(() => {
@@ -110,11 +150,15 @@ const updateClock = () => {
 onMounted(async () => {
   loading.value = true;
   dbError.value = '';
+  locationsBlocked.value = false;
   try {
-    await Promise.all([
+    const [, locResult] = await Promise.allSettled([
       personalStore.fetchTechnicians(),
       locationStore.fetchLocations()
     ]);
+    if (locResult.status === 'rejected' || locationStore.error) {
+      locationsBlocked.value = true;
+    }
     if (personalStore.error) {
       dbError.value = personalStore.error;
       toast.error(personalStore.error);
@@ -431,6 +475,13 @@ const handleBack = () => {
         </div>
         <h2 class="text-lg font-bold tracking-tight text-foreground">Registro de Asistencia</h2>
         <p class="text-[11px] text-muted-foreground uppercase tracking-wider font-bold">CONSORCIO OPERACIONES ANDES PERU</p>
+        <div
+          v-if="isSedeLocked"
+          class="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-bold"
+        >
+          <Building2 :size="13" />
+          <span>{{ resolvedLocation?.nombre || 'Sede asignada' }}</span>
+        </div>
       </div>
 
       <!-- Loading State -->
@@ -448,10 +499,34 @@ const handleBack = () => {
         </div>
 
         <p class="text-xs text-center text-muted-foreground">
-          Selecciona tu nombre y valida tu DNI para marcar tu ingreso o salida de hoy.
+          {{ isSedeLocked
+            ? 'Selecciona tu nombre y valida tu DNI para marcar tu ingreso o salida de hoy.'
+            : 'Primero selecciona tu sede, luego elige tu nombre y valida tu DNI.' }}
         </p>
 
         <div class="space-y-3">
+          <!-- Sede selector (only when not locked via URL /marcar/:sedeId) -->
+          <div v-if="!isSedeLocked" class="grid gap-1.5">
+            <Label for="sede-select" class="font-bold text-xs uppercase tracking-wider text-muted-foreground">Tu Sede</Label>
+            <div class="relative">
+              <Building2 class="absolute left-3 top-3 text-muted-foreground pointer-events-none z-10" :size="16" />
+              <select
+                id="sede-select"
+                v-model="selectedSedeId"
+                class="flex h-10 w-full rounded-md border border-input bg-background pl-9 pr-8 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 font-bold cursor-pointer appearance-none"
+              >
+                <option value="" disabled>Selecciona tu sede...</option>
+                <option v-for="loc in availableLocations" :key="loc.id" :value="loc.id">
+                  {{ loc.nombre }} ({{ loc.codigo }})
+                </option>
+              </select>
+              <span class="absolute right-3 top-3 text-muted-foreground pointer-events-none text-[10px]">▼</span>
+            </div>
+            <p v-if="locationsBlocked && availableLocations.length === 0" class="text-[11px] text-amber-600 font-semibold">
+              Solicita al administrador el enlace directo de tu sede para marcar asistencia.
+            </p>
+          </div>
+
           <!-- Dropdown selection -->
           <div class="grid gap-1.5">
             <Label for="tech-select" class="font-bold text-xs uppercase tracking-wider text-muted-foreground">Tu Nombre Completo</Label>
@@ -460,9 +535,14 @@ const handleBack = () => {
               <select
                 id="tech-select"
                 v-model="selectedTechId"
-                class="flex h-10 w-full rounded-md border border-input bg-background pl-9 pr-8 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 font-bold cursor-pointer appearance-none"
+                :disabled="!effectiveLocationId"
+                class="flex h-10 w-full rounded-md border border-input bg-background pl-9 pr-8 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 font-bold cursor-pointer appearance-none disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                <option value="" disabled selected>Selecciona tu nombre de la lista...</option>
+                <option value="" disabled>
+                  {{ !effectiveLocationId
+                    ? 'Primero selecciona tu sede...'
+                    : (activeTechnicians.length === 0 ? 'No hay personal activo en esta sede' : 'Selecciona tu nombre de la lista...') }}
+                </option>
                 <option v-for="t in activeTechnicians" :key="t.id" :value="t.id">
                   {{ t.fullName }}
                 </option>
