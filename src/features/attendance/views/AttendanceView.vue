@@ -3,8 +3,15 @@ import { onMounted, onUnmounted, computed, ref, watch } from 'vue';
 import {
   ClipboardCheck, Printer, UserCheck, CircleCheck, CircleX,
   Clock, AlertTriangle, Search, HelpCircle, Stethoscope, CalendarIcon,
-  MoreHorizontal, UserMinus, Sun, Scale, Link2
+  MoreHorizontal, UserMinus, Sun, Scale, Link2, Camera, MapPin, ExternalLink
 } from 'lucide-vue-next';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { toast } from 'vue-sonner';
 import { DateFormatter, getLocalTimeZone, parseDate, today } from '@internationalized/date';
 import { useAttendanceStore } from '../store/attendanceStore';
@@ -315,6 +322,25 @@ const copyAttendanceLink = async () => {
     toast.info(`Link de marcación: ${url}`);
   }
 };
+
+// Evidence Modal (Selfie + GPS Google Maps)
+const evidenceTech = ref(null);
+const evidenceRecord = computed(() =>
+  evidenceTech.value ? attendanceStore.records[evidenceTech.value.id] : null
+);
+
+const hasEvidence = (record) => {
+  return !!(record?.checkInPhoto || record?.checkOutPhoto || record?.checkInLocation || record?.checkOutLocation);
+};
+
+const getGoogleMapsUrl = (loc) => {
+  if (!loc?.lat || !loc?.lng) return null;
+  return `https://www.google.com/maps?q=${loc.lat},${loc.lng}`;
+};
+
+const openEvidenceModal = (tech) => {
+  evidenceTech.value = tech;
+};
 </script>
 
 <template>
@@ -447,6 +473,7 @@ const copyAttendanceLink = async () => {
                 <TableHead class="text-[10px] font-bold uppercase tracking-widest text-center">Estado</TableHead>
                 <TableHead class="text-[10px] font-bold uppercase tracking-widest text-center">Hora Ingreso</TableHead>
                 <TableHead class="text-[10px] font-bold uppercase tracking-widest text-center">Hora Salida</TableHead>
+                <TableHead class="text-[10px] font-bold uppercase tracking-widest text-center">Evidencia</TableHead>
                 <TableHead class="text-[10px] font-bold uppercase tracking-widest text-right pr-4">Acciones</TableHead>
               </TableRow>
             </TableHeader>
@@ -496,6 +523,40 @@ const copyAttendanceLink = async () => {
                 <!-- Check-out time -->
                 <TableCell class="text-center py-3 font-mono text-xs font-bold text-muted-foreground">
                   {{ formatTime(attendanceStore.records[t.id]?.checkOut) }}
+                </TableCell>
+
+                <!-- Evidence (Selfie + GPS Map) -->
+                <TableCell class="text-center py-3">
+                  <div v-if="hasEvidence(attendanceStore.records[t.id])" class="flex items-center justify-center gap-1.5">
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          @click="openEvidenceModal(t)"
+                          class="h-7 px-2 text-[10px] font-bold gap-1"
+                        >
+                          <Camera :size="12" class="text-primary" /> Foto
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Ver selfie y ubicación de marcación</TooltipContent>
+                    </Tooltip>
+
+                    <Tooltip v-if="getGoogleMapsUrl(attendanceStore.records[t.id]?.checkInLocation || attendanceStore.records[t.id]?.checkOutLocation)">
+                      <TooltipTrigger as-child>
+                        <a
+                          :href="getGoogleMapsUrl(attendanceStore.records[t.id]?.checkInLocation || attendanceStore.records[t.id]?.checkOutLocation)"
+                          target="_blank"
+                          rel="noopener"
+                          class="inline-flex items-center justify-center h-7 w-7 rounded-md border border-input bg-background hover:bg-accent text-emerald-600 transition-colors"
+                        >
+                          <MapPin :size="13" />
+                        </a>
+                      </TooltipTrigger>
+                      <TooltipContent>Abrir ubicación en Google Maps</TooltipContent>
+                    </Tooltip>
+                  </div>
+                  <span v-else class="text-[10px] text-muted-foreground/60 font-medium">—</span>
                 </TableCell>
 
                 <!-- Actions -->
@@ -595,6 +656,71 @@ const copyAttendanceLink = async () => {
         @close="showVacationModal = false; selectedTechForVacation = null"
         @save="handleSaveVacation"
       />
+
+      <!-- Evidence Viewer Dialog (Selfie + Google Maps) -->
+      <Dialog :open="!!evidenceTech" @update:open="val => { if (!val) evidenceTech = null }">
+        <DialogContent class="sm:max-w-[640px]">
+          <DialogHeader>
+            <DialogTitle class="flex items-center gap-2">
+              <Camera :size="18" class="text-primary" />
+              Evidencia de Asistencia en Campo
+            </DialogTitle>
+            <DialogDescription>
+              {{ evidenceTech?.fullName }} — {{ subtitleText }}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 py-2">
+            <!-- Entrada -->
+            <div class="rounded-xl border bg-muted/20 p-3 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Entrada</span>
+                <span class="font-mono text-xs font-bold">{{ formatTime(evidenceRecord?.checkIn) }}</span>
+              </div>
+              <div v-if="evidenceRecord?.checkInPhoto" class="rounded-lg overflow-hidden border bg-black/5">
+                <img :src="evidenceRecord.checkInPhoto" alt="Selfie entrada" class="w-full h-auto object-cover" />
+              </div>
+              <div v-else class="h-36 rounded-lg border border-dashed flex items-center justify-center text-xs text-muted-foreground">
+                Sin foto de entrada
+              </div>
+              <a
+                v-if="getGoogleMapsUrl(evidenceRecord?.checkInLocation)"
+                :href="getGoogleMapsUrl(evidenceRecord.checkInLocation)"
+                target="_blank"
+                rel="noopener"
+                class="flex items-center justify-center gap-1.5 w-full h-8 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors"
+              >
+                <MapPin :size="13" /> Ver Entrada en Google Maps <ExternalLink :size="12" />
+              </a>
+              <p v-else class="text-[11px] text-center text-muted-foreground">Sin coordenadas GPS</p>
+            </div>
+
+            <!-- Salida -->
+            <div class="rounded-xl border bg-muted/20 p-3 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-sky-600">Salida</span>
+                <span class="font-mono text-xs font-bold">{{ formatTime(evidenceRecord?.checkOut) }}</span>
+              </div>
+              <div v-if="evidenceRecord?.checkOutPhoto" class="rounded-lg overflow-hidden border bg-black/5">
+                <img :src="evidenceRecord.checkOutPhoto" alt="Selfie salida" class="w-full h-auto object-cover" />
+              </div>
+              <div v-else class="h-36 rounded-lg border border-dashed flex items-center justify-center text-xs text-muted-foreground">
+                Sin foto de salida
+              </div>
+              <a
+                v-if="getGoogleMapsUrl(evidenceRecord?.checkOutLocation)"
+                :href="getGoogleMapsUrl(evidenceRecord.checkOutLocation)"
+                target="_blank"
+                rel="noopener"
+                class="flex items-center justify-center gap-1.5 w-full h-8 rounded-md bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-colors"
+              >
+                <MapPin :size="13" /> Ver Salida en Google Maps <ExternalLink :size="12" />
+              </a>
+              <p v-else class="text-[11px] text-center text-muted-foreground">Sin coordenadas GPS</p>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   </TooltipProvider>
 </template>

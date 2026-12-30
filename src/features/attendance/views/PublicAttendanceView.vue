@@ -132,7 +132,8 @@ const checkoutDisabledReason = computed(() => {
 const isBeforeCheckInStart = computed(() => {
   const now = new Date();
   const hours = now.getHours();
-  return hours < 7;
+  const minutes = now.getMinutes();
+  return hours < 7 || (hours === 7 && minutes < 30);
 });
 
 const isAfterCheckInEnd = computed(() => {
@@ -215,17 +216,38 @@ const captureSelfie = () => {
   if (!videoRef.value || !canvasRef.value) return null;
   const video = videoRef.value;
   const canvas = canvasRef.value;
-  canvas.width = 320;
-  canvas.height = 240;
+  canvas.width = 480;
+  canvas.height = 360;
   const ctx = canvas.getContext('2d');
   
-  // Mirror horizontally
+  // Mirror horizontally for natural selfie view
   ctx.translate(canvas.width, 0);
   ctx.scale(-1, 1);
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+  // Automatic anti-fraud watermark (date, time, GPS, sede)
+  const now = new Date();
+  const datePart = now.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const timePart = now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const sedeLabel = resolvedLocation.value?.nombre || 'Campo';
+  const gpsLabel = userCoordinates.value
+    ? `GPS: ${userCoordinates.value.lat.toFixed(5)}, ${userCoordinates.value.lng.toFixed(5)}`
+    : 'GPS: Sin señal';
+
+  const barHeight = 52;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+  ctx.fillRect(0, canvas.height - barHeight, canvas.width, barHeight);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText(`CONSORCIO OPERACIONES ANDES PERU  |  ${sedeLabel}`, 10, canvas.height - 32);
+
+  ctx.fillStyle = '#4ade80';
+  ctx.font = 'bold 12px monospace';
+  ctx.fillText(`${datePart} ${timePart}   •   ${gpsLabel}`, 10, canvas.height - 12);
   
-  return canvas.toDataURL('image/jpeg', 0.6);
+  return canvas.toDataURL('image/jpeg', 0.72);
 };
 
 // GPS GEOLOCATION FUNCTIONS
@@ -239,66 +261,37 @@ const getGPSLocation = () => {
       (position) => {
         resolve({
           lat: position.coords.latitude,
-          lng: position.coords.longitude
+          lng: position.coords.longitude,
+          accuracy: Math.round(position.coords.accuracy || 0)
         });
       },
       (error) => {
         let msg = 'Error al obtener ubicación GPS.';
         if (error.code === error.PERMISSION_DENIED) {
-          msg = 'Acceso de ubicación denegado. Permita el uso de ubicación en su navegador.';
+          msg = 'Acceso de ubicación denegado. Active el GPS y brinde permisos al navegador.';
         } else if (error.code === error.POSITION_UNAVAILABLE) {
-          msg = 'La ubicación GPS no está disponible.';
+          msg = 'La ubicación GPS no está disponible en este momento.';
         } else if (error.code === error.TIMEOUT) {
-          msg = 'Tiempo de espera agotado al leer GPS.';
+          msg = 'Tiempo de espera agotado al leer GPS. Intente nuevamente.';
         }
         reject(new Error(msg));
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
   });
 };
 
-const calculateDistance = (lat1, lon1, lat2, lon2) => {
-  const R = 6371e3; // Radio de la Tierra en metros
-  const φ1 = lat1 * Math.PI / 180;
-  const φ2 = lat2 * Math.PI / 180;
-  const Δφ = (lat2 - lat1) * Math.PI / 180;
-  const Δλ = (lon2 - lon1) * Math.PI / 180;
-
-  const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-            Math.cos(φ1) * Math.cos(φ2) *
-            Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-
-  return R * c; // en metros
-};
-
-const verifyLocationRestriction = async (tech) => {
+const verifyLocationRestriction = async () => {
   geolocationError.value = '';
   userCoordinates.value = null;
   distanceToOffice.value = null;
-
-  // Coordenadas fijas de la oficina central (Consorcio Operaciones Andes Perú)
-  officeGeocerca.value = {
-    nombre: 'Sede Principal Moyobamba',
-    latitud: -5.946140,
-    longitud: -77.301255,
-    radio: 50 // 50 metros de tolerancia
-  };
+  officeGeocerca.value = null; // Trabajo en campo sin oficina fija: registra GPS auditable sin bloqueo por radio
   
   checkingLocation.value = true;
   try {
     const coords = await getGPSLocation();
     userCoordinates.value = coords;
-    
-    const dist = calculateDistance(coords.lat, coords.lng, officeGeocerca.value.latitud, officeGeocerca.value.longitud);
-    distanceToOffice.value = dist;
-    
-    if (dist > officeGeocerca.value.radio) {
-      toast.error(`Ubicación GPS lejana a la sede. Distancia: ${dist.toFixed(0)}m.`);
-    } else {
-      toast.success(`Ubicación de geocerca verificada.`);
-    }
+    toast.success('Ubicación GPS capturada correctamente.');
   } catch (err) {
     console.error('GPS error:', err);
     geolocationError.value = err.message;
@@ -362,33 +355,33 @@ const formatTime = (timestamp) => {
 const handleMark = async (type) => {
   if (!verifiedTech.value) return;
 
-  // Validar límite de hora de entrada (máximo 09:00 am)
+  // Validar ventana horaria de entrada (07:30 am a 09:00 am)
   if (type === 'checkIn') {
     const now = new Date();
-    if (now.getHours() >= 9) {
+    const hours = now.getHours();
+    const minutes = now.getMinutes();
+    if (hours < 7 || (hours === 7 && minutes < 30)) {
+      toast.error('El registro de entrada estará disponible a partir de las 07:30 am.');
+      return;
+    }
+    if (hours >= 9) {
       toast.error('El registro de entrada ya no está disponible (cerró a las 09:00 am).');
       return;
     }
   }
 
-  // 1. Validar Geocerca GPS si está configurada
-  if (officeGeocerca.value) {
-    if (geolocationError.value) {
-      toast.error(`GPS Error: ${geolocationError.value}. No se puede marcar.`);
-      return;
-    }
-    if (checkingLocation.value) {
-      toast.error('Determinando ubicación GPS actual. Espere un momento...');
-      return;
-    }
-    if (!userCoordinates.value) {
-      toast.error('No se ha podido leer la ubicación GPS del dispositivo.');
-      return;
-    }
-    if (distanceToOffice.value > officeGeocerca.value.radio) {
-      toast.error(`Acceso denegado: Estás fuera del rango de la sede (${distanceToOffice.value.toFixed(0)}m de distancia. Límite: ${officeGeocerca.value.radio}m)`);
-      return;
-    }
+  // 1. Validar GPS obligatorio en campo (sin bloqueo de oficina fija)
+  if (geolocationError.value) {
+    toast.error(`GPS requerido: ${geolocationError.value}`);
+    return;
+  }
+  if (checkingLocation.value) {
+    toast.error('Determinando ubicación GPS actual. Espere un momento...');
+    return;
+  }
+  if (!userCoordinates.value) {
+    toast.error('Active el GPS para registrar su ubicación en campo.');
+    return;
   }
 
   // 2. Validar captura de selfie
@@ -403,11 +396,11 @@ const handleMark = async (type) => {
   loading.value = true;
   try {
     const extraData = {};
-    const locData = userCoordinates.value ? {
+    const locData = {
       lat: userCoordinates.value.lat,
       lng: userCoordinates.value.lng,
-      distance: distanceToOffice.value
-    } : null;
+      accuracy: userCoordinates.value.accuracy || null
+    };
 
     if (type === 'checkIn') {
       extraData.checkInPhoto = selfieBase64;
@@ -603,9 +596,14 @@ const handleBack = () => {
 
         <!-- Camera & GPS Verification Container -->
         <div class="flex flex-col items-center gap-2.5 border border-border/85 rounded-xl p-3.5 bg-card shadow-sm">
-          <div class="flex items-center gap-1.5 self-start text-xs font-bold uppercase tracking-wider text-muted-foreground mb-1">
-            <Camera :size="14" class="text-primary" />
-            <span>Foto de Verificación</span>
+          <div class="w-full space-y-1">
+            <div class="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <Camera :size="14" class="text-primary" />
+              <span>Foto de Verificación en Campo</span>
+            </div>
+            <p class="text-[10px] text-muted-foreground leading-snug">
+              Tómate la foto con chaleco/uniforme en tu zona de trabajo. Se estampará automáticamente la hora y ubicación GPS.
+            </p>
           </div>
 
           <!-- Video Stream -->
@@ -631,39 +629,45 @@ const handleBack = () => {
             </div>
           </div>
 
-          <!-- GPS Geofence details -->
+          <!-- GPS Location Audit Box -->
           <div class="w-full mt-1.5 border-t pt-2">
             <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-              <span class="flex items-center gap-1"><MapPin :size="11" class="text-primary" /> Ubicación GPS</span>
+              <span class="flex items-center gap-1"><MapPin :size="11" class="text-primary" /> Ubicación GPS en Campo</span>
               
-              <span v-if="officeGeocerca && checkingLocation" class="text-amber-500 flex items-center gap-1 animate-pulse">
+              <span v-if="checkingLocation" class="text-amber-500 flex items-center gap-1 animate-pulse">
                 <RefreshCw :size="10" class="animate-spin" /> Obteniendo...
               </span>
-              <span v-else-if="officeGeocerca && geolocationError" class="text-rose-500 font-bold">
-                ⚠️ Error GPS
+              <span v-else-if="geolocationError" class="text-rose-500 font-bold">
+                ⚠️ GPS requerido
               </span>
-              <span v-else-if="officeGeocerca && distanceToOffice !== null" :class="distanceToOffice <= officeGeocerca.radio ? 'text-emerald-500 font-bold' : 'text-rose-500 font-bold'">
-                {{ distanceToOffice <= 30 ? '✅ En la Oficina' : (distanceToOffice <= officeGeocerca.radio ? '✅ En Rango' : '❌ Fuera de Rango') }}
-              </span>
-              <span v-else-if="!officeGeocerca" class="text-emerald-500 font-bold">
-                ✅ Sede sin restricción
+              <span v-else-if="userCoordinates" class="text-emerald-500 font-bold">
+                ✅ GPS capturado
               </span>
             </div>
 
             <div class="text-[10px] font-semibold text-muted-foreground leading-snug">
               <div v-if="checkingLocation" class="text-amber-500/80">
-                Calculando distancia a la sede: {{ officeGeocerca?.nombre }}...
+                Obteniendo coordenadas GPS de tu ubicación actual...
               </div>
-              <div v-else-if="geolocationError" class="text-rose-500 leading-tight">
-                {{ geolocationError }}
+              <div v-else-if="geolocationError" class="flex items-center justify-between gap-2 text-rose-500 leading-tight">
+                <span>{{ geolocationError }}</span>
+                <button type="button" @click="verifyLocationRestriction" class="shrink-0 underline font-bold text-primary cursor-pointer">
+                  Reintentar
+                </button>
               </div>
-              <div v-else-if="officeGeocerca && distanceToOffice !== null" class="flex justify-between w-full">
-                <span v-if="distanceToOffice <= 30">📍 <strong class="text-emerald-500">Dentro de la oficina</strong></span>
-                <span v-else>Distancia a sede: <strong class="text-foreground">{{ distanceToOffice.toFixed(0) }}m</strong></span>
-                <span>Radio de tolerancia: <strong class="text-foreground">{{ officeGeocerca.radio }}m</strong></span>
-              </div>
-              <div v-else-if="!officeGeocerca">
-                Esta sede no requiere validación de coordenadas GPS.
+              <div v-else-if="userCoordinates" class="flex items-center justify-between w-full gap-2">
+                <span class="font-mono text-[10px]">
+                  📍 {{ userCoordinates.lat.toFixed(5) }}, {{ userCoordinates.lng.toFixed(5) }}
+                  <span v-if="userCoordinates.accuracy" class="opacity-70">(±{{ userCoordinates.accuracy }}m)</span>
+                </span>
+                <a
+                  :href="`https://www.google.com/maps?q=${userCoordinates.lat},${userCoordinates.lng}`"
+                  target="_blank"
+                  rel="noopener"
+                  class="text-primary underline shrink-0"
+                >
+                  Ver mapa
+                </a>
               </div>
             </div>
           </div>
@@ -688,7 +692,7 @@ const handleBack = () => {
               <div class="flex flex-col items-center gap-1.5 bg-amber-500/10 p-2.5 rounded-lg border border-amber-500/20 max-w-[280px]">
                 <Clock :size="16" class="text-amber-500 shrink-0" />
                 <span class="text-[10px] font-bold text-amber-600 dark:text-amber-400 leading-tight">
-                  El registro de entrada estará disponible a partir de las 07:00 am.
+                  El registro de entrada estará disponible a partir de las 07:30 am.
                 </span>
               </div>
             </template>
@@ -703,16 +707,13 @@ const handleBack = () => {
             <template v-else>
               <Button 
                 @click="handleMark('checkIn')" 
-                :disabled="loading || checkingLocation || (officeGeocerca && (geolocationError || distanceToOffice > officeGeocerca.radio || !userCoordinates)) || !isCameraReady" 
+                :disabled="loading || checkingLocation || !!geolocationError || !userCoordinates || !isCameraReady" 
                 class="w-full bg-emerald-600 hover:bg-emerald-500 font-bold text-xs uppercase tracking-wider shadow-md disabled:opacity-40"
               >
                 Registrar Entrada
               </Button>
-              <div v-if="officeGeocerca && distanceToOffice > officeGeocerca.radio" class="mt-2 text-[9px] text-rose-500 font-bold leading-normal">
-                ⚠️ Fuera de rango: Debe estar a menos de {{ officeGeocerca.radio }}m de la oficina.
-              </div>
-              <div v-else-if="officeGeocerca && geolocationError" class="mt-2 text-[9px] text-rose-500 font-bold leading-normal">
-                ⚠️ Active la ubicación GPS y brinde permisos al navegador para marcar.
+              <div v-if="geolocationError || !userCoordinates" class="mt-2 text-[9px] text-rose-500 font-bold leading-normal">
+                ⚠️ Active la ubicación GPS y brinde permisos al navegador para marcar en campo.
               </div>
               <div v-else-if="!isCameraReady && !cameraError" class="mt-2 text-[9px] text-amber-500 font-bold leading-normal">
                 ⚠️ Esperando activación de la cámara para la selfie obligatoria.
@@ -753,16 +754,13 @@ const handleBack = () => {
             <template v-else>
               <Button 
                 @click="handleMark('checkOut')" 
-                :disabled="loading || checkingLocation || (officeGeocerca && (geolocationError || distanceToOffice > officeGeocerca.radio || !userCoordinates)) || !isCameraReady" 
+                :disabled="loading || checkingLocation || !!geolocationError || !userCoordinates || !isCameraReady" 
                 class="w-full bg-sky-600 hover:bg-sky-500 font-bold text-xs uppercase tracking-wider shadow-md disabled:opacity-40"
               >
                 Registrar Salida
               </Button>
-              <div v-if="officeGeocerca && distanceToOffice > officeGeocerca.radio" class="mt-2 text-[9px] text-rose-500 font-bold leading-normal">
-                ⚠️ Fuera de rango: Debe estar a menos de {{ officeGeocerca.radio }}m de la oficina.
-              </div>
-              <div v-else-if="officeGeocerca && geolocationError" class="mt-2 text-[9px] text-rose-500 font-bold leading-normal">
-                ⚠️ Active la ubicación GPS y brinde permisos al navegador para marcar.
+              <div v-if="geolocationError || !userCoordinates" class="mt-2 text-[9px] text-rose-500 font-bold leading-normal">
+                ⚠️ Active la ubicación GPS y brinde permisos al navegador para marcar en campo.
               </div>
               <div v-else-if="!isCameraReady && !cameraError" class="mt-2 text-[9px] text-amber-500 font-bold leading-normal">
                 ⚠️ Esperando activación de la cámara para la selfie obligatoria.
