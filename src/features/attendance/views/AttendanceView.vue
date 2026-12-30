@@ -286,7 +286,11 @@ const handleMarkAll = async () => {
 const formatTime = (timestamp) => {
   if (!timestamp) return '-';
   const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
-  return date.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleTimeString('es-PE', {
+    timeZone: 'America/Lima',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
 };
 
 const printReport = async () => {
@@ -669,6 +673,16 @@ const openEvidenceModal = (tech) => {
               {{ evidenceTech?.fullName }} — {{ subtitleText }}
             </DialogDescription>
           </DialogHeader>
+
+          <div
+            v-if="evidenceRecord?.clockTampered"
+            class="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-400 text-xs font-bold"
+          >
+            <AlertTriangle :size="15" class="shrink-0" />
+            <span>
+              Reloj del celular desfasado ({{ evidenceRecord.deviceClockDriftMin > 0 ? '+' : '' }}{{ evidenceRecord.deviceClockDriftMin }} min). Se registró la hora oficial del servidor.
+            </span>
+          </div>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 py-2">
             <!-- Entrada -->

@@ -299,63 +299,29 @@ export const useAttendanceStore = defineStore('attendance', {
       }
     },
 
-    async registerSelfAttendance(technicianId, type, extraData = {}) {
+    async registerSelfAttendance(technicianId, type, extraData = {}, expectedDate = null) {
       this.loading = true;
       try {
-        const d = new Date();
-        const localDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        
-        const recordsToday = await attendanceService.getAttendanceByDate(localDate);
-        const existingRecord = recordsToday[technicianId];
-
-        const data = {
-          id: existingRecord?.id,
+        const result = await attendanceService.registerSelfAttendanceWithServerTime(
           technicianId,
-          date: localDate,
-          status: existingRecord?.status || 'present',
-          ...extraData
-        };
+          type,
+          extraData,
+          expectedDate
+        );
 
-        if (type === 'checkIn') {
-          if (existingRecord?.checkIn) {
-            throw new Error('Ya registraste tu entrada hoy.');
-          }
-          const now = new Date();
-          data.checkIn = now;
-          
-          const hours = now.getHours();
-          const minutes = now.getMinutes();
-          if (hours > 8 || (hours === 8 && minutes > 0)) {
-            data.status = 'late';
-          } else {
-            data.status = 'present';
-          }
-        } else if (type === 'checkOut') {
-          if (existingRecord?.checkOut) {
-            throw new Error('Ya registraste tu salida hoy.');
-          }
-          data.checkOut = new Date();
-          data.checkIn = existingRecord?.checkIn || new Date();
-        }
+        const recordDate = result.date;
+        const mergedRecord = result.data;
 
-        const id = await attendanceService.saveAttendance(data);
-
-        const mergedRecord = {
-          ...existingRecord,
-          ...data,
-          id
-        };
-
-        if (localDate === this.selectedDate) {
+        if (recordDate === this.selectedDate) {
           this.records[technicianId] = mergedRecord;
         }
 
-        if (!this.monthlyRecords[localDate]) {
-          this.monthlyRecords[localDate] = {};
+        if (!this.monthlyRecords[recordDate]) {
+          this.monthlyRecords[recordDate] = {};
         }
-        this.monthlyRecords[localDate][technicianId] = mergedRecord;
+        this.monthlyRecords[recordDate][technicianId] = mergedRecord;
 
-        return { id, data: mergedRecord };
+        return { id: result.id, data: mergedRecord };
       } catch (err) {
         this.error = err.message;
         throw err;

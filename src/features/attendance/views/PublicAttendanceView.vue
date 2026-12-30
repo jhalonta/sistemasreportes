@@ -6,6 +6,12 @@ import { usePersonalStore } from '../../personal/store/personalStore';
 import { useAttendanceStore } from '../store/attendanceStore';
 import { useLocationStore } from '../../locations/store/locationStore';
 import { attendanceService } from '../services/attendanceService';
+import {
+  syncServerTime,
+  getSyncedNow,
+  getLimaParts,
+  getDeviceClockDriftMinutes
+} from '@/lib/serverTime';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,6 +38,8 @@ const loading = ref(false);
 
 const currentTime = ref('');
 const currentDate = ref('');
+const serverNow = ref(new Date());
+const clockDriftWarning = ref(false);
 let clockTimer = null;
 
 // Countdown for success screen auto-reset
@@ -55,10 +63,9 @@ const distanceToOffice = ref(null);
 const checkingLocation = ref(false);
 const officeGeocerca = ref(null);
 
-// Format date to local YYYY-MM-DD
+// Official Peru date YYYY-MM-DD (from synced server time, not phone clock)
 const getLocalDateString = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return getLimaParts(getSyncedNow()).dateString;
 };
 
 const lockedSedeParam = computed(() => {
@@ -102,27 +109,21 @@ watch(selectedSedeId, () => {
 });
 
 const isCheckoutDisabled = computed(() => {
-  const now = new Date();
-  const hours = now.getHours();
-  const minutes = now.getMinutes();
-  const dayOfWeek = now.getDay();
-  
-  if (dayOfWeek === 6) {
-    // Sábado: límite 16:00 (4:00 PM)
-    return hours < 8 || hours >= 16;
+  const lima = getLimaParts(serverNow.value);
+  if (lima.dayOfWeek === 6) {
+    // Sábado: límite 16:00 (4:00 PM) hora oficial Perú
+    return lima.hours < 8 || lima.hours >= 16;
   } else {
-    // Lunes a Viernes: límite 18:30 (6:30 PM)
-    return hours < 8 || hours > 18 || (hours === 18 && minutes >= 30);
+    // Lunes a Viernes: límite 18:30 (6:30 PM) hora oficial Perú
+    return lima.hours < 8 || lima.hours > 18 || (lima.hours === 18 && lima.minutes >= 30);
   }
 });
 
 const checkoutDisabledReason = computed(() => {
-  const now = new Date();
-  const hours = now.getHours();
-  const dayOfWeek = now.getDay();
-  const limitStr = dayOfWeek === 6 ? '16:00' : '18:30';
+  const lima = getLimaParts(serverNow.value);
+  const limitStr = lima.dayOfWeek === 6 ? '16:00' : '18:30';
   
-  if (hours < 8) {
+  if (lima.hours < 8) {
     return 'El registro de salida estará disponible a partir de las 08:00 am.';
   } else {
     return `La marcación de salida cerró a las ${limitStr}. Contacte al administrador.`;
@@ -130,22 +131,21 @@ const checkoutDisabledReason = computed(() => {
 });
 
 const isBeforeCheckInStart = computed(() => {
-  const now = new Date();
-  const hours = now.getHours();
-  const minutes = now.getMinutes();
-  return hours < 7 || (hours === 7 && minutes < 30);
+  const lima = getLimaParts(serverNow.value);
+  return lima.hours < 7 || (lima.hours === 7 && lima.minutes < 30);
 });
 
 const isAfterCheckInEnd = computed(() => {
-  const now = new Date();
-  const hours = now.getHours();
-  return hours >= 9;
+  const lima = getLimaParts(serverNow.value);
+  return lima.hours >= 9;
 });
 
 const updateClock = () => {
-  const now = new Date();
-  currentTime.value = now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  currentDate.value = now.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const now = getSyncedNow();
+  serverNow.value = now;
+  const lima = getLimaParts(now);
+  currentTime.value = lima.displayTime;
+  currentDate.value = lima.displayDate;
 };
 
 onMounted(async () => {
@@ -155,8 +155,10 @@ onMounted(async () => {
   try {
     const [, locResult] = await Promise.allSettled([
       personalStore.fetchTechnicians(),
-      locationStore.fetchLocations()
+      locationStore.fetchLocations(),
+      syncServerTime()
     ]);
+    clockDriftWarning.value = Math.abs(getDeviceClockDriftMinutes()) >= 3;
     if (locResult.status === 'rejected' || locationStore.error) {
       locationsBlocked.value = true;
     }
@@ -226,10 +228,10 @@ const captureSelfie = () => {
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 
-  // Automatic anti-fraud watermark (date, time, GPS, sede)
-  const now = new Date();
-  const datePart = now.toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  const timePart = now.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  // Automatic anti-fraud watermark using official Peru server time (immune to phone clock changes)
+  const lima = getLimaParts(getSyncedNow());
+  const datePart = lima.dateFormatted;
+  const timePart = lima.timeString;
   const sedeLabel = resolvedLocation.value?.nombre || 'Campo';
   const gpsLabel = userCoordinates.value
     ? `GPS: ${userCoordinates.value.lat.toFixed(5)}, ${userCoordinates.value.lng.toFixed(5)}`
@@ -349,23 +351,30 @@ const handleVerification = async () => {
 const formatTime = (timestamp) => {
   if (!timestamp) return '-';
   const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
-  return date.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleTimeString('es-PE', {
+    timeZone: 'America/Lima',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
 };
 
 const handleMark = async (type) => {
   if (!verifiedTech.value) return;
 
-  // Validar ventana horaria de entrada (07:30 am a 09:00 am)
+  // Re-sync official server time before validating window
+  await syncServerTime();
+  updateClock();
+  clockDriftWarning.value = Math.abs(getDeviceClockDriftMinutes()) >= 3;
+
+  // Validar ventana horaria de entrada (07:30 am a 09:00 am - Hora oficial de Perú)
   if (type === 'checkIn') {
-    const now = new Date();
-    const hours = now.getHours();
-    const minutes = now.getMinutes();
-    if (hours < 7 || (hours === 7 && minutes < 30)) {
-      toast.error('El registro de entrada estará disponible a partir de las 07:30 am.');
+    const lima = getLimaParts(getSyncedNow());
+    if (lima.hours < 7 || (lima.hours === 7 && lima.minutes < 30)) {
+      toast.error(`El registro de entrada inicia a las 07:30 am (Hora oficial: ${lima.shortTime}).`);
       return;
     }
-    if (hours >= 9) {
-      toast.error('El registro de entrada ya no está disponible (cerró a las 09:00 am).');
+    if (lima.hours >= 9) {
+      toast.error(`El registro de entrada cerró a las 09:00 am (Hora oficial: ${lima.shortTime}).`);
       return;
     }
   }
@@ -410,7 +419,12 @@ const handleMark = async (type) => {
       if (locData) extraData.checkOutLocation = locData;
     }
 
-    const { data } = await attendanceStore.registerSelfAttendance(verifiedTech.value.id, type, extraData);
+    const { data } = await attendanceStore.registerSelfAttendance(
+      verifiedTech.value.id,
+      type,
+      extraData,
+      getLocalDateString()
+    );
     
     successType.value = type === 'checkIn' ? 'Entrada' : 'Salida';
     const timestamp = type === 'checkIn' ? data.checkIn : data.checkOut;
@@ -591,6 +605,12 @@ const handleBack = () => {
           <Clock class="absolute top-2 right-2 text-muted-foreground/10" :size="80" />
           <div class="text-3xl font-mono font-bold tracking-tight text-primary">{{ currentTime }}</div>
           <div class="text-[10px] uppercase font-bold tracking-wider text-muted-foreground mt-1 capitalize">{{ currentDate }}</div>
+          <div class="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+            Hora oficial de Perú (servidor)
+          </div>
+          <div v-if="clockDriftWarning" class="mt-1.5 mx-3 px-2 py-1 rounded bg-amber-500/15 border border-amber-500/30 text-[9px] font-bold text-amber-700 dark:text-amber-400">
+            ⚠️ La hora de tu celular no coincide con la hora oficial. Se registrará la hora del servidor.
+          </div>
         </div>
 
 
@@ -744,7 +764,7 @@ const handleBack = () => {
             </template>
             <template v-else-if="isCheckoutDisabled">
               <div class="flex flex-col items-center gap-1.5 p-2.5 rounded-lg border max-w-[280px]"
-                :class="new Date().getHours() < 8 ? 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400' : 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400'">
+                :class="getLimaParts(serverNow).hours < 8 ? 'bg-amber-500/10 border-amber-500/20 text-amber-600 dark:text-amber-400' : 'bg-rose-500/10 border-rose-500/20 text-rose-600 dark:text-rose-400'">
                 <AlertCircle :size="16" class="shrink-0" />
                 <span class="text-[10px] font-bold leading-tight">
                   {{ checkoutDisabledReason }}
