@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted, onUnmounted, computed, nextTick } from 'vue';
+import logoFull from '@/assets/logo-andes-peru.png';
 import { usePersonalStore } from '../../personal/store/personalStore';
 import { useAttendanceStore } from '../store/attendanceStore';
 import { useLocationStore } from '../../locations/store/locationStore';
@@ -233,7 +234,7 @@ const verifyLocationRestriction = async (tech) => {
   userCoordinates.value = null;
   distanceToOffice.value = null;
 
-  // Coordenadas fijas de la oficina central (GALCAS Moyobamba)
+  // Coordenadas fijas de la oficina central (Consorcio Operaciones Andes Perú)
   officeGeocerca.value = {
     nombre: 'Sede Principal Moyobamba',
     latitud: -5.946140,
@@ -425,11 +426,11 @@ const handleBack = () => {
       
       <!-- Brand Logo / Header -->
       <div class="flex flex-col items-center mb-6 text-center">
-        <div class="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center border border-primary/20 mb-2 shadow-inner">
-          <Fingerprint class="text-primary h-7 w-7 animate-pulse" />
+        <div class="bg-white rounded-xl px-4 py-2.5 border border-primary/20 mb-3 shadow-sm">
+          <img :src="logoFull" alt="Consorcio Operaciones Andes Perú" class="h-10 w-auto object-contain" />
         </div>
         <h2 class="text-lg font-bold tracking-tight text-foreground">Registro de Asistencia</h2>
-        <p class="text-xs text-muted-foreground uppercase tracking-widest font-bold">Consorcio GALCAS</p>
+        <p class="text-[11px] text-muted-foreground uppercase tracking-wider font-bold">CONSORCIO OPERACIONES ANDES PERU</p>
       </div>
 
       <!-- Loading State -->

@@ -6,6 +6,7 @@ import { utils, writeFile } from 'xlsx';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { useNotifications } from './useNotifications';
+import { LOGO_DATA_URL, LOGO_ASPECT_RATIO } from '@/assets/logoDataUrl';
 import { useAuthStore } from '../features/auth/store/authStore';
 
 export function useReports() {
@@ -155,65 +156,27 @@ export function useReports() {
 
     const drawReportHeader = (doc, title, dateStr) => {
         const pageWidth = doc.internal.pageSize.getWidth();
-        let y = 14;
 
-        // ---- Company Name (large, like the original) ----
-        doc.setFontSize(26);
+        // ---- Company Logo (centered) ----
+        const logoH = 14;
+        const logoW = logoH * LOGO_ASPECT_RATIO;
+        doc.addImage(LOGO_DATA_URL, 'JPEG', (pageWidth - logoW) / 2, 6, logoW, logoH);
+
+        // ---- Company Name, RUC and Address (left side, small) ----
+        let y = 23;
+        doc.setFontSize(7.5);
         doc.setFont('helvetica', 'bold');
-
-        const title1 = 'CONSORCIO ';
-        const title2 = 'GALCAS';
-        const title3 = ' INGENIEROS';
-        const totalW = doc.getTextWidth(title1 + title2 + title3);
-        let tx = (pageWidth - totalW) / 2;
-
-        doc.setTextColor(0, 158, 96);   // green
-        doc.text(title1, tx, y);
-        tx += doc.getTextWidth(title1);
-
-        doc.setTextColor(41, 98, 200);  // lighter blue
-        doc.text(title2, tx, y);
-        tx += doc.getTextWidth(title2);
-
-        // --- Yellow 4-pointed compass star between GALCAS and INGENIEROS ---
-        const starCx = tx + 7;
-        const starCy = y - 4;
-        const starR = 3.5;
-        const starR2 = starR * 0.28;
-
-        const starPts = [];
-        for (let i = 0; i < 8; i++) {
-            const angle = (i * 45 - 90) * (Math.PI / 180);
-            const r = (i % 2 === 0) ? starR : starR2;
-            starPts.push([starCx + r * Math.cos(angle), starCy + r * Math.sin(angle)]);
-        }
-        const starLines = starPts.slice(1).map((pt, idx) => [
-            pt[0] - starPts[idx][0],
-            pt[1] - starPts[idx][1]
-        ]);
-
-        doc.setFillColor(255, 200, 0);   // bright yellow
-        doc.setDrawColor(255, 180, 0);   // slightly darker yellow border
-        doc.setLineWidth(0.1);
-        doc.lines(starLines, starPts[0][0], starPts[0][1], [1, 1], 'FD', true);
-
-        // Reset draw color and continue with INGENIEROS
-        doc.setDrawColor(0, 0, 0);
-        tx += 14;
-        doc.setTextColor(0, 158, 96);   // green
-        doc.text(title3, tx, y);
-
-        // ---- RUC and Address (left side, small) ----
-        y += 5;
+        doc.setTextColor(0, 0, 0);
+        doc.text('CONSORCIO OPERACIONES ANDES PERU', 14, y);
+        y += 3.5;
         doc.setFontSize(7);
         doc.setFont('helvetica', 'normal');
-        doc.setTextColor(0, 0, 0);
-        doc.text('RUC: 20612913766', 14, y);
-        y += 4;
-        doc.text('DIRECCIÓN: AV. SALAVERRY N° 2415 INT. 202 - SAN ISIDRO - LIMA', 14, y);
+        doc.text('RUC: 20614258706', 14, y);
+        y += 3.5;
+        doc.text('DIRECCIÓN: CAL. AMAZONAS NRO. 37 PUNCHANA - MAYNAS - LORETO', 14, y);
 
         // ---- Report Title (center) + FECHA (right) ----
-        y += 7;
+        y += 6;
         doc.setFontSize(10);
         doc.setFont('helvetica', 'bold');
         doc.text(title, pageWidth / 2, y, { align: 'center' });

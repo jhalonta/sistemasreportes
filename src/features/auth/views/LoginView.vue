@@ -1,8 +1,9 @@
 <script setup>
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { LayoutDashboard, Mail, Lock } from 'lucide-vue-next';
+import { Mail, Lock } from 'lucide-vue-next';
 import { useAuthStore } from '../store/authStore';
+import logoFull from '@/assets/logo-andes-peru.png';
 
 const email = ref('');
 const password = ref('');
@@ -27,17 +28,14 @@ const handleLogin = async () => {
       <!-- Left Side: Branding & Info -->
       <div class="brand-side relative overflow-hidden">
         <div class="brand-content-top z-10">
-          <div class="logo-row">
-            <div class="logo-box">
-              <span><LayoutDashboard :size="28" :stroke-width="2.5" color="#4f46e5" /></span>
-            </div>
-            <span class="brand-name">Sistemas & Reportes</span>
+          <div class="logo-banner">
+            <img :src="logoFull" alt="Consorcio Operaciones Andes Perú" class="logo-banner-img" />
           </div>
           <h1 class="brand-headline">
             Optimiza tus <br>decisiones con <br>datos reales.
           </h1>
           <p class="brand-sub">
-            Accede a la plataforma de reportes más avanzada para gestionar tus indicadores clave en tiempo real.
+            Plataforma de gestión operativa y reportes de <strong>Consorcio Operaciones Andes Perú</strong>.
           </p>
         </div>
 
@@ -51,8 +49,11 @@ const handleLogin = async () => {
         <div class="form-wrapper">
           
           <div class="form-header">
+            <div class="mobile-logo">
+              <img :src="logoFull" alt="Consorcio Operaciones Andes Perú" />
+            </div>
             <h2>Bienvenido de nuevo</h2>
-            <p>Ingresa tus credenciales para acceder al Sistema de Reportes.</p>
+            <p>Ingresa tus credenciales para acceder a Consorcio Operaciones Andes Perú.</p>
           </div>
 
           <form @submit.prevent="handleLogin" class="login-form">
@@ -171,30 +172,45 @@ const handleLogin = async () => {
   z-index: 10;
 }
 
-.logo-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 3.5rem;
-}
-
-.logo-box {
-  width: 2.75rem;
-  height: 2.75rem;
-  background: white;
-  border-radius: 0.75rem;
-  display: flex;
+.logo-banner {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.4rem;
-  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+  background: white;
+  padding: 0.85rem 1.25rem;
+  border-radius: 1rem;
+  margin-bottom: 3rem;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+  max-width: 100%;
 }
 
-.brand-name {
-  color: white;
-  font-size: 1.25rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+.logo-banner-img {
+  height: 3.25rem;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.mobile-logo {
+  display: flex;
+  justify-content: center;
+  background: white;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  margin-bottom: 1.5rem;
+  border: 1px solid var(--border-2);
+}
+
+.mobile-logo img {
+  height: 2.75rem;
+  width: auto;
+  object-fit: contain;
+}
+
+@media (min-width: 1024px) {
+  .mobile-logo {
+    display: none;
+  }
 }
 
 .brand-headline {

@@ -44,7 +44,7 @@
   --sidebar-border: oklch(0.82 0.025 155);
   --sidebar-ring: oklch(0.52 0.18 155);
 
-  /* ── Light GALCAS & Legacy Compatibility Tokens ── */
+  /* ── Light Consorcio Operaciones Andes Perú & Legacy Compatibility Tokens ── */
   --glass-bg: rgba(246, 252, 248, 0.94);
   --glass-border: rgba(34, 100, 60, 0.12);
   --glass-shadow: 0 8px 32px rgba(15, 23, 42, 0.12);
@@ -101,7 +101,7 @@
   --sidebar-border: oklch(1 0 0 / 8%);
   --sidebar-ring: oklch(0.62 0.18 155);
 
-  /* ── Dark GALCAS Tokens ── */
+  /* ── Dark Consorcio Operaciones Andes Perú Tokens ── */
   --glass-bg: rgba(10, 30, 18, 0.88);
   --glass-border: rgba(100, 200, 130, 0.10);
   --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);

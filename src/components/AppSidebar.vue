@@ -25,6 +25,7 @@ import { usePersonalStore } from '../features/personal/store/personalStore';
 import { useLocationStore } from '../features/locations/store/locationStore';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
+import logoIcon from '@/assets/logo-icon.png';
 
 import {
   Sidebar,
@@ -141,12 +142,12 @@ async function handleLogout() {
           <SidebarMenuButton size="lg"
             class="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground">
             <div
-              class="flex aspect-square size-8 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
-              <Building2 class="size-4" />
+              class="flex aspect-square size-8 items-center justify-center rounded-md bg-white p-1 border border-border/50 shadow-xs shrink-0">
+              <img :src="logoIcon" alt="Consorcio Operaciones Andes Perú" class="size-full object-contain" />
             </div>
             <div v-show="state !== 'collapsed'" class="grid flex-1 text-left text-sm leading-tight ml-2">
-              <span class="truncate font-semibold italic">Consorcio Galcas</span>
-              <span class="truncate text-xs opacity-70">Sistema de Gestión</span>
+              <span class="truncate font-semibold" title="Consorcio Operaciones Andes Perú">Andes Perú</span>
+              <span class="truncate text-[11px] opacity-70" title="CONSORCIO OPERACIONES ANDES PERU">Consorcio Operaciones</span>
             </div>
           </SidebarMenuButton>
         </SidebarMenuItem>
