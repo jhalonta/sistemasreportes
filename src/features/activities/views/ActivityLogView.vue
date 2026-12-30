@@ -282,23 +282,35 @@ const availableVehicles = computed(() => {
     });
 });
 
+const getActivityLocationId = (act) => {
+    if (act.locationId) return act.locationId;
+    const mainTech = techStore.technicians.find(t => t.id === act.mainTechId);
+    if (mainTech?.locationId) return mainTech.locationId;
+    if (act.partnerTechId) {
+        const partnerTech = techStore.technicians.find(t => t.id === act.partnerTechId);
+        if (partnerTech?.locationId) return partnerTech.locationId;
+    }
+    return null;
+};
+
 const groupedActivities = computed(() => {
     const groups = [];
     const map = new Map();
 
     const targetDate = selectedDate.value;
     const profile = authStore.userProfile;
+    if (!profile || !targetDate) return [];
 
     const filtered = activityStore.activities.filter(a => {
-        if (!a.timestamp.startsWith(targetDate)) return false;
+        if (!a.timestamp || !a.timestamp.startsWith(targetDate)) return false;
 
-        if (profile?.role === 'sede') {
-            const tech = techStore.technicians.find(t => t.id === a.mainTechId);
-            if (tech && tech.locationId !== profile.locationId) return false;
-        } else if (profile?.role === 'admin') {
-            if (selectedLocationId.value !== 'all') {
-                const tech = techStore.technicians.find(t => t.id === a.mainTechId);
-                if (tech && tech.locationId !== selectedLocationId.value) return false;
+        const actLocationId = getActivityLocationId(a);
+
+        if (profile.role === 'sede') {
+            if (!profile.locationId || actLocationId !== profile.locationId) return false;
+        } else if (profile.role === 'admin') {
+            if (selectedLocationId.value !== 'all' && actLocationId !== selectedLocationId.value) {
+                return false;
             }
         }
 
@@ -461,6 +473,7 @@ const saveEdit = async (activity) => {
         mainTechName: selectedMainTech ? selectedMainTech.fullName : activity.mainTechName,
         partnerTechId: selectedPartnerTech ? selectedPartnerTech.id : null,
         partnerTechName: selectedPartnerTech ? selectedPartnerTech.fullName : null,
+        locationId: selectedMainTech?.locationId || activity.locationId || null,
         vehicleId: selectedVehicle ? selectedVehicle.id : null,
         vehiclePlaca: selectedVehicle ? selectedVehicle.placa : null
     });
@@ -546,7 +559,7 @@ const handleSubmit = async () => {
                 partnerTechName: partnerTech?.fullName || null,
                 vehicleId: vehicle?.id || null,
                 vehiclePlaca: vehicle?.placa || null,
-                locationId: mainTech.locationId,
+                locationId: mainTech.locationId || (authStore.userProfile?.role === 'sede' ? authStore.userProfile.locationId : null),
                 description: description,
                 assigned: row.assigned,
                 completed: row.completed,

@@ -6,6 +6,7 @@ import { useGlobalStore } from '../../../stores/global';
 import { useAttendanceStore } from '../../attendance/store/attendanceStore';
 import { usePersonalStore } from '../../personal/store/personalStore';
 import { useActivityStore } from '../../activities/store/activityStore';
+import { useAuthStore } from '../../auth/store/authStore';
 import { storeToRefs } from 'pinia';
 import { DateFormatter, getLocalTimeZone, parseDate, today } from '@internationalized/date';
 import { cn } from '@/lib/utils';
@@ -40,6 +41,7 @@ const { selectedDate } = storeToRefs(globalStore);
 const attendanceStore = useAttendanceStore();
 const techStore = usePersonalStore();
 const activityStore = useActivityStore();
+const authStore = useAuthStore();
 
 const df = new DateFormatter('es-PE', {
     dateStyle: 'long',
@@ -88,8 +90,17 @@ const shortName = (fullName) => {
 
 const squadsData = computed(() => {
     if (!selectedDate.value) return [];
+    const profile = authStore.userProfile;
 
-    const dayActivities = activityStore.activities.filter(a => a.timestamp.startsWith(selectedDate.value));
+    const dayActivities = activityStore.activities.filter(a => {
+        if (!a.timestamp || !a.timestamp.startsWith(selectedDate.value)) return false;
+        if (profile?.role === 'sede') {
+            const tech = techStore.technicians.find(t => t.id === a.mainTechId);
+            const actLocId = a.locationId || tech?.locationId || null;
+            if (!profile.locationId || actLocId !== profile.locationId) return false;
+        }
+        return true;
+    });
     const squads = {};
 
     dayActivities.forEach(act => {

@@ -76,21 +76,27 @@ watch(() => authStore.userProfile, (profile) => {
 // ── Filter mode: 'day' | 'month' ──────────────────────────────────────
 const filterMode = ref('day');
 
+const getActivityLocationId = (act) => {
+    if (act.locationId) return act.locationId;
+    const mainTech = techStore.technicians.find(t => t.id === act.mainTechId);
+    return mainTech?.locationId || null;
+};
+
 const filteredActivities = computed(() => {
     if (!selectedDate.value) return [];
     const key = filterMode.value === 'day'
         ? selectedDate.value
         : selectedDate.value.substring(0, 7);
 
-    let filtered = activityStore.activities.filter(a => a.timestamp.startsWith(key));
+    let filtered = activityStore.activities.filter(a => a.timestamp && a.timestamp.startsWith(key));
 
     const profile = authStore.userProfile;
 
-    // Apply Location Filter
+    // Apply Location Filter (fail-closed)
     if (profile?.role === 'sede') {
-        filtered = filtered.filter(a => a.locationId === profile.locationId);
+        filtered = filtered.filter(a => profile.locationId && getActivityLocationId(a) === profile.locationId);
     } else if (profile?.role === 'admin' && selectedLocationId.value !== 'all') {
-        filtered = filtered.filter(a => a.locationId === selectedLocationId.value);
+        filtered = filtered.filter(a => getActivityLocationId(a) === selectedLocationId.value);
     }
 
     return filtered;
